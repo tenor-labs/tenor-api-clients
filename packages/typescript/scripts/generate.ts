@@ -114,7 +114,15 @@ for (const [path, item] of Object.entries<Json>(spec.paths)) {
     const query = named("query");
     const collide = Object.keys(pathParams).find((k) => k in query);
     if (collide) throw new Error(`${op.operationId}: ${collide} is both a path and a query parameter`);
-    if (body && params.length) throw new Error(`${op.operationId}: a body and parameters cannot share one argument`);
+    // Parameters and body fields share the method's one argument, so their names must not clash.
+    const bodyShape: Shape = body ? compile(body, `${op.operationId}.body`) : 0;
+    if (body) {
+      const resolved = resolve(bodyShape);
+      if (resolved === 0 || "a" in resolved) throw new Error(`${op.operationId}: the body is not an object`);
+      const fields = new Set(Object.values(resolved.o ?? {}).map(([name]) => name));
+      const clash = [...Object.keys(pathParams), ...Object.keys(query)].find((k) => fields.has(k));
+      if (clash) throw new Error(`${op.operationId}: ${clash} is both a parameter and a body field`);
+    }
     operations.push({
       id: op.operationId,
       method: method.toUpperCase(),
@@ -124,8 +132,8 @@ for (const [path, item] of Object.entries<Json>(spec.paths)) {
       query,
       pathParams,
       hasBody: !!body,
-      required: body ? op.requestBody.required === true : params.some((p) => p.required),
-      body: body ? compile(body, `${op.operationId}.body`) : 0,
+      required: (body && op.requestBody.required === true) || params.some((p) => p.required),
+      body: bodyShape,
       response: compile(success, `${op.operationId}.200`),
     });
   }
@@ -178,11 +186,14 @@ const methods = operations.map((o) => {
   const takesParams = o.hasBody || Object.keys(o.pathParams).length + Object.keys(o.query).length > 0;
   if (takesParams) typeImports.add(`${name}Data`);
   typeImports.add(`${name}Response`);
-  const params = o.hasBody
-    ? `${name}Data["body"]`
-    : [Object.keys(o.pathParams).length && `${name}Data["path"]`, Object.keys(o.query).length && `NonNullable<${name}Data["query"]>`]
-        .filter(Boolean)
-        .join(" & ") || "Record<string, never>";
+  const params =
+    [
+      Object.keys(o.pathParams).length && `${name}Data["path"]`,
+      Object.keys(o.query).length && `NonNullable<${name}Data["query"]>`,
+      o.hasBody && `${name}Data["body"]`,
+    ]
+      .filter(Boolean)
+      .join(" & ") || "Record<string, never>";
   const arg = o.required ? `params: ${params}` : `params: ${params} = {}`;
   return `${doc(o)}
   ${o.id}(${arg}, options?: RequestOptions): Promise<${name}Response> {

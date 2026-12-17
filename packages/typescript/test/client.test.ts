@@ -71,6 +71,18 @@ describe("requests", () => {
     expect(res.data).toMatchObject({ chainId: 8453, maturityId: "0xm" });
   });
 
+  it("sends a path param in the URL and the rest as the body", async () => {
+    const { fetch, calls } = mockFetch(ok({ request_id: "rq/1", status: "rejected" }));
+    const tenor = new Tenor({ fetch });
+    const res = await tenor.setOfferRequestStatus({ requestId: "rq/1", status: "rejected" });
+
+    const { url, init } = calls[0]!;
+    expect(url.toString()).toBe("https://tenor-api.tenor.finance/v1/offer-requests/rq%2F1/status");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({ status: "rejected" });
+    expect(res.data).toMatchObject({ requestId: "rq/1" });
+  });
+
   it("skips unset query params and sends no key when there is none", async () => {
     vi.stubEnv("TENOR_API_KEY", "");
     const { fetch, calls } = mockFetch(ok([]));
