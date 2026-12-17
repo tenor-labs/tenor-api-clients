@@ -19,7 +19,7 @@ GENERATED = PACKAGE / "_generated"
 SPEC = ROOT.parent.parent / "openapi" / "trading-api.json"
 
 # Names the facade annotations use that aren't models.
-NOT_MODELS = {"Any", "Unset", "UNSET", "str", "int", "float", "bool", "dict", "list", "None"}
+NOT_MODELS = {"Any", "Unset", "UNSET", "UUID", "str", "int", "float", "bool", "dict", "list", "None"}
 # Return members that never reach the caller: errors raise, and a 304 only answers If-None-Match.
 NOT_RETURNED = {"Any", "ErrorResponse"}
 
@@ -94,6 +94,9 @@ class Method:
             annotation = f"{annotation} | Mapping[str, Any]"
         else:
             self.args.append(f"{arg.arg}={arg.arg}")
+            if annotation == "UUID":
+                # IDs come back from the API as strings; the endpoint only formats them into the path.
+                annotation = "str | UUID"
         return f"{arg.arg}: {annotation}" + (f" = {ast.unparse(default)}" if default is not None else "")
 
     def render(self, is_async: bool) -> str:
@@ -126,6 +129,7 @@ def write_facade() -> None:
         "",
         "from collections.abc import Mapping",
         "from typing import Any",
+        *(["from uuid import UUID"] if any("UUID" in m.imports for m in methods) else []),
         "",
         "from ._base import AsyncBaseClient, BaseClient, as_model",
         *(f"from .{m.module.rsplit('.', 1)[0]} import {m.name} as _{m.name}" for m in methods),

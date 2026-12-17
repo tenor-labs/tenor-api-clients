@@ -73,7 +73,10 @@ export class BaseClient {
     let body: string | null = null;
     if (op.method !== "GET") {
       headers["Content-Type"] = "application/json";
-      body = JSON.stringify(toWire(op.body, params));
+      // Path and query params share the argument with the body fields; they go in the URL only.
+      const fields = { ...input };
+      for (const name of [...Object.keys(op.pathParams), ...Object.keys(op.query)]) delete fields[name];
+      body = JSON.stringify(toWire(op.body, fields));
     }
 
     for (let attempt = 0; ; attempt++) {
